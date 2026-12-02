@@ -1,0 +1,28 @@
+name: eval
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # The agents under test live in their own repos, under the same GitHub account as this one.
+      - name: Install the agents under test
+        run: |
+          pip install "git+https://github.com/${{ github.repository_owner }}/rag-oncall-triage-agent@main"
+          pip install "git+https://github.com/${{ github.repository_owner }}/sdlc-harness-agent@main"
+      - run: pip install -e ".[dev]"
+      - name: Harness self-tests
+        run: pytest -q
+      - name: Eval gate (fails the build on a regression against results/baseline.json)
+        run: python -m agent_eval gate
+      - name: Publish the results table to the run summary
+        if: always()
+        run: cat results/latest.md >> "$GITHUB_STEP_SUMMARY"
